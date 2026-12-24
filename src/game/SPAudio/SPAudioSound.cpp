@@ -8,12 +8,6 @@
 #include "EA/Variant.h"
 #include "SP/Audio/cAudioPreferences.h"
 #include <math.h>
-struct RetailAudioSound {  // defined in SPAudio/AudioSound.cpp
-    unsigned char Is3DFlag();  // 0x00a1af50
-    void SetPropertyInternalImpl(unsigned int, float, bool);  // 0x00a1d9c0
-    int TickInternalImpl(int, float, bool);  // 0x00a1c710
-    void CommitAllPropertiesImpl();  // 0x00a1d080
-};
 struct ResponseCurve_s00a1_a590 {  // defined in SPAudio/AudioResponseCurve.cpp
     bool InitFromConfiguration(void*, unsigned int);  // 0x00a1a9d0
 };
@@ -30,10 +24,14 @@ namespace Audio {
 }} struct Sound2 {
     bool ConfigureSound();                                       // 0x00a20060
     void TickInternal(int a, float b, int c);                    // 0x00a1c710
-    void SetPropertyInternal(int key, float v, int arg);         // 0x00a1d9c0
-    void Stop(int a, char flags);                                // 0x00a1bba0
-    char Init_1b730();                                           // 0x00a1b730
-    char Start_1b8a0(double v);                                  // 0x00a1b8a0
+    // bodies in SPAudio/AudioSound.cpp
+    unsigned char Is3DFlag();                                    // 0x00a1af50
+    int TickInternalImpl(int unused, float dt, bool force);      // 0x00a1c710
+    void CommitAllPropertiesImpl();                              // 0x00a1d080
+    void SetPropertyInternalImpl(unsigned int key, float value, bool dummy);  // 0x00a1d9c0
+    virtual bool Init();                                         // 0x00a1b730
+    virtual bool Start(double time);                             // 0x00a1b8a0
+    virtual bool Stop(int reason, bool force);                   // 0x00a1bba0
     char Check_ef6410();                                         // 0x00ef6410
     void Dtor_8dde10();                                          // 0x008dde10
 }; namespace EA { namespace Audio { using ::Sound2;
@@ -212,7 +210,7 @@ public:
 bool SP::Audio::cSound::Init()
 {
     *(int*)((char*)this + 0x1dec) = 6;
-    if (((EA::Audio::Sound2*)this)->Init_1b730()) return true;
+    if (((EA::Audio::Sound2*)this)->Sound2::Init()) return true;
     return false;
 }
 
@@ -222,7 +220,7 @@ bool SP::Audio::cSound::Start(double v)
     int* s = SP::Audio::SPGetSystem();
     int id = ((int(__thiscall*)(int*))(*((int**)s))[0x210 / 4])(s);
     *(int*)((char*)this + 0x2ba0) = id;
-    if (((EA::Audio::Sound2*)this)->Start_1b8a0(v)) return true;
+    if (((EA::Audio::Sound2*)this)->Sound2::Start(v)) return true;
     return false;
 }
 
@@ -230,14 +228,14 @@ bool SP::Audio::cSound::Start(double v)
 void SP::Audio::cSound::StopThunk(int a, char flags)
 {
     if (flags && *(char*)((char*)this + 0x2ba5)) flags = 0;
-    ((EA::Audio::Sound2*)this)->Stop(a, flags);
+    ((EA::Audio::Sound2*)this)->Sound2::Stop(a, reinterpret_cast<bool&>(flags));
 }
 
 // @ 0x00a41a20
 void SP::Audio::cSound::SetPropertyInternal(int key, float value, int arg)
 {
     if (key != 0x771119f4) {
-        ((EA::Audio::Sound2*)this)->SetPropertyInternal(key, value, arg);
+        ((EA::Audio::Sound2*)this)->SetPropertyInternalImpl(key, value, reinterpret_cast<bool&>(arg));
         return;
     }
     *(unsigned char*)((char*)this + 0x2ba4) = (unsigned char)(value != 0.0f);
@@ -246,8 +244,8 @@ void SP::Audio::cSound::SetPropertyInternal(int key, float value, int arg)
 // @ 0x00a41a70
 void SP::Audio::cSound::TickInternal(int a, float b, int c)
 {
-    ((RetailAudioSound*)this)->TickInternalImpl(a, b, c);
-    if (((RetailAudioSound*)this)->Is3DFlag()) {
+    ((EA::Audio::Sound2*)this)->TickInternalImpl(a, b, c);
+    if (((EA::Audio::Sound2*)this)->Is3DFlag()) {
         int* s = SP::Audio::SPGetSystem();
         int id = ((int(__thiscall*)(int*))(*((int**)s))[0x210 / 4])(s);
         if (id == *(int*)((char*)this + 0x2ba0) || *(char*)((char*)this + 0x2ba4) != 0) {
@@ -311,7 +309,7 @@ float SP::Audio::cSound_s00a4_1c40::ComputeGainAttenuation(float a, float b, flo
 // @ 0x00a41d30
 void SP::Audio::cSound_s00a4_1c40::CommitAllProperties()
 {
-    ((RetailAudioSound*)this)->CommitAllPropertiesImpl();
+    ((EA::Audio::Sound2*)this)->CommitAllPropertiesImpl();
     if (mFlags & 0x80000) {
         float v;
         if (((CurveSource*)this)->Slot10(0x39f9e0f, &v)) {
